@@ -1,12 +1,22 @@
 version: 2
 updates:
-  # npm dependencies — grouped to keep PR noise low.
+  # npm dependencies. Patch-level version updates are grouped into one PR
+  # (the only kind eligible for automatic merge); minor and major updates stay
+  # in the named groups and are reviewed by hand. Security updates are grouped
+  # separately and are never auto-merged.
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 2
     groups:
+      patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["patch"]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
       babel:
         patterns: ["@babel/*"]
       office-addin:
@@ -18,10 +28,15 @@ updates:
     commit-message:
       prefix: chore(deps)
 
-  # GitHub Actions — keep workflow action versions current.
+  # GitHub Actions — reviewed manually (workflow changes are never auto-merged).
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: chore(ci)
