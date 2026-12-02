@@ -230,20 +230,28 @@ def evaluate(pr: dict, files: list[dict], runs: list[dict], statuses: list[dict]
     return True, ["eligible"], False
 
 
-def already_flagged(repo: str, n: int) -> bool:
-    for c in gh(f"/repos/{repo}/issues/{n}/comments?per_page=100") or []:
-        if MARKER in (c.get("body") or "") and c.get("user", {}).get("login", "").endswith("[bot]"):
-            return True
-    return False
+ISSUE_TITLE = "Dependabot auto-merge: updates that need a decision"
 
 
-def flag_for_attention(repo: str, n: int, mention: str, reasons: list[str], pr_title: str) -> None:
-    if already_flagged(repo, n):
+def flag_for_attention(repo: str, n: int, mention: str, reasons: list[str], pr_title: str, pr_url: str) -> None:
+    """Keep ONE open tracking issue per repository, assigned to the owner, listing every Dependabot PR
+    that could not be merged automatically.  Assignments notify even when the repository is unwatched,
+    whereas comments posted with GITHUB_TOKEN do not."""
+    import urllib.parse
+    q = urllib.parse.quote(f"{ISSUE_TITLE} in:title is:issue is:open repo:{repo}")
+    found = gh(f"/search/issues?q={q}&per_page=5") or {}
+    items = found.get("items", [])
+    line = f"- [ ] {pr_title} — {'; '.join(reasons)} ({pr_url})"
+    if items:
+        issue = items[0]
+        body = issue.get("body") or ""
+        if pr_url in body:
+            return  # already listed
+        gh(f"/repos/{repo}/issues/{issue['number']}", method="PATCH", body={"body": body.rstrip() + "\n" + line})
         return
-    body = (f"{MARKER}\n@{mention} this Dependabot update could not be merged automatically and needs a decision:\n"
-            f"- PR: {pr_title}\n- reason: {'; '.join(reasons)}\n\n"
-            "The PR stays open. Fix CI or merge/reject it manually; this message is posted once per PR.")
-    gh(f"/repos/{repo}/issues/{n}/comments", method="POST", body={"body": body})
+    body = (f"{MARKER}\n@{mention} these Dependabot updates could not be merged automatically and need a decision.\n\n"
+            f"{line}\n\nFix CI or merge/reject the PRs; this issue is updated automatically and can be closed when the list is empty.")
+    gh(f"/repos/{repo}/issues", method="POST", body={"title": ISSUE_TITLE, "body": body, "assignees": [mention], "labels": ["dependencies"]})
 
 
 def dispatch_deploy(repo: str, cfg: dict, default_branch: str, files: list[dict]) -> str:
@@ -310,6 +318,12 @@ def main() -> int:
     merged_any = False
     for pr in prs:
         n = pr["number"]
+        for _ in range(4):  # GitHub computes mergeability lazily; None means "not computed yet"
+            if pr.get("mergeable") is not None:
+                break
+            import time
+            time.sleep(3)
+            pr = gh(f"/repos/{repo}/pulls/{n}") or pr
         pr["_comments"] = gh(f"/repos/{repo}/issues/{n}/comments?per_page=100") or []
         pr["_reviews"] = gh(f"/repos/{repo}/pulls/{n}/reviews?per_page=100") or []
         files = gh(f"/repos/{repo}/pulls/{n}/files?per_page=100") or []
@@ -327,8 +341,9 @@ def main() -> int:
             continue
         ci_failed = any(("check " in w and "failure" in w) or ("required check" in w and ("failure" in w or "cancelled" in w)) for w in why)
         policy_blocked_security = sec and not any("pending" in w or "moved after" in w for w in why)
-        if cfg["mention"] and (ci_failed or policy_blocked_security) and "author" not in " ".join(why):
-            flag_for_attention(repo, n, cfg["mention"], why, pr["title"])
+        transient = pr.get("mergeable") is None or any("pending" in w or "moved after" in w or "missing" in w for w in why)
+        if cfg["mention"] and (ci_failed or (policy_blocked_security and not transient)) and "author" not in " ".join(why):
+            flag_for_attention(repo, n, cfg["mention"], why, pr["title"], pr["html_url"])
             print("   flagged for attention")
     return 0
 
