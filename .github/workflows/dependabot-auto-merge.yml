@@ -10,6 +10,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [main]
   workflow_run:
+    workflows: ["CI"]
     branches: ["dependabot/**"]
     types: [completed]
   workflow_dispatch:
