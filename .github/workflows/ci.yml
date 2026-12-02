@@ -11,12 +11,6 @@ on:
         description: Skip verify and only deploy (used by the Dependabot auto-merge workflow after a GITHUB_TOKEN merge)
         type: boolean
         default: false
-  workflow_dispatch:
-    inputs:
-      deploy_only:
-        description: Skip verify and only deploy (used by the Dependabot auto-merge workflow after a GITHUB_TOKEN merge)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -28,7 +22,6 @@ concurrency:
 jobs:
   verify:
     name: Validate, lint, test, build
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.deploy_only) }}
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.deploy_only) }}
     runs-on: ubuntu-latest
     steps:
