@@ -29,7 +29,7 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # webpack minors change the CSS contenthash (taskpane.html references a missing stylesheet) — upgrade deliberately.
+      # webpack minors change the CSS contenthash (taskpane.html references a missing stylesheet)
       - dependency-name: "webpack"
         update-types: ["version-update:semver-minor"]
     groups:
