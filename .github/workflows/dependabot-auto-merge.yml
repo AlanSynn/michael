@@ -34,6 +34,7 @@ concurrency:
 
 env:
   ALLOW_MINOR: "true"
+  ALLOW_MAJOR: "false"
   ALLOW_PATCH_NO_CI: "true"
   CI_WORKFLOWS: '["CI"]'
   CI_DISPATCH_WORKFLOW: "ci.yml"

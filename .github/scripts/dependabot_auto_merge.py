@@ -230,6 +230,9 @@ def evaluate(pr: dict, files: list[dict], runs: list[dict], statuses: list[dict]
     if bad:
         return False, [f"files outside manifests: {bad[:4]}"], False
     sec = is_security(pr, alerts)
+    head = pr["head"]["sha"]
+    mine = [c for c in runs if c.get("head_sha") == head and c.get("name") != "auto-merge"]
+    has_ci = bool(cfg["ci_workflows"])
     pairs = parse_updates(pr.get("title") or "", pr.get("body") or "")
     if not pairs:
         return False, ["no version pairs parsed"], sec
@@ -245,11 +248,10 @@ def evaluate(pr: dict, files: list[dict], runs: list[dict], statuses: list[dict]
         if lvl == "minor" and cfg["allow_minor"] and (semver(a)[0] != 0 or sec):
             # 0.x minors are allowed only for grouped SECURITY updates (CI must be green; majors are ignored anyway).
             continue
+        if lvl == "major" and cfg.get("allow_major") and semver(a)[0] != 0 and mine and has_ci:
+            # "Track latest" repositories: majors are merged only with green CI on the exact head (0.x majors excluded).
+            continue
         return False, [f"update level {lvl} not allowed ({a}->{b})"], sec
-    head = pr["head"]["sha"]
-    # Ignore this workflow's own check run (it is still in progress while we evaluate).
-    mine = [c for c in runs if c.get("head_sha") == head and c.get("name") != "auto-merge"]
-    has_ci = bool(cfg["ci_workflows"])
     for prefix in cfg["required_checks"]:
         matching = [c for c in mine if c["name"].startswith(prefix)]
         if not matching:
@@ -495,6 +497,7 @@ def main() -> int:
     cfg = {
         "repo": repo,
         "allow_minor": env_bool("ALLOW_MINOR"),
+        "allow_major": env_bool("ALLOW_MAJOR"),
         "allow_patch_no_ci": env_bool("ALLOW_PATCH_NO_CI", "true"),
         "ci_workflows": env_list("CI_WORKFLOWS"),
         "ci_dispatch_workflow": os.environ.get("CI_DISPATCH_WORKFLOW", "").strip(),
